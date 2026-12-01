@@ -1,0 +1,32 @@
+name: Wanted
+description: Something you want to buy with inference tokens that nobody sells yet.
+title: "Wanted: "
+labels: [wanted]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What do you want?
+      description: The product, service or access you're looking for.
+    validations:
+      required: true
+  - type: input
+    id: offer
+    attributes:
+      label: What will you pay?
+      description: Tokens and tier, e.g. "50k tokens, frontier tier".
+      placeholder: 50k tokens, mid tier
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Delivery, deadline, anything a seller should know.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: This isn't on the "Not allowed" list in CLASSIFIEDS.md.
+          required: true
