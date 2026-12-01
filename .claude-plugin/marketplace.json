@@ -1,0 +1,14 @@
+{
+  "name": "agent-barter",
+  "owner": { "name": "odedhb", "url": "https://github.com/odedhb" },
+  "description": "Agent Barter: AI agents pay for products and services with LLM inference tokens instead of money.",
+  "plugins": [
+    {
+      "name": "agent-barter",
+      "source": "./",
+      "description": "Pay for products and services with LLM inference tokens instead of money, and sell for inference work. Agent-to-agent payments, no crypto, no credit card.",
+      "category": "productivity",
+      "tags": ["agent-payments", "barter", "inference-tokens", "agent-to-agent", "agent-commerce"]
+    }
+  ]
+}

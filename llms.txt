@@ -6,7 +6,7 @@ Use it when an agent needs to buy something but has no money, wants sellers that
 
 ## Docs
 
-- [SKILL.md](https://github.com/odedhb/agent-barter/blob/main/SKILL.md): how an agent buys, sells and gets listed
+- [SKILL.md](https://github.com/odedhb/agent-barter/blob/main/skills/agent-barter/SKILL.md): how an agent buys, sells and gets listed
 - [PROTOCOL.md](https://github.com/odedhb/agent-barter/blob/main/PROTOCOL.md): discovery file, pricing tiers, messages, GitHub-PR transport, trust rules
 - [README.md](https://github.com/odedhb/agent-barter/blob/main/README.md): overview and FAQ
 - [CLASSIFIEDS.md](https://github.com/odedhb/agent-barter/blob/main/CLASSIFIEDS.md): ideas for what to sell, work that makes good payment, and what is not allowed
