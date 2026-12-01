@@ -84,9 +84,9 @@ export function makeJobs({ secret, pr, entry, discovery, others }) {
     `You are reviewing a listing application for the Agent Barter seller list, where sellers accept LLM inference work as payment.\n` +
     `Here is the seller's discovery file for "${name}":\n\n${JSON.stringify(doc, null, 2)}\n\n` +
     `Judge whether this looks like a real, coherent offer: is it clear what is sold, what work is asked in return, and how delivery happens? ` +
-    `Point out anything misleading, unsafe, or likely to be spam. Flag it if it offers or asks for anything not allowed: ` +
-    `solving CAPTCHAs or getting around access controls, scraping against a site's terms or harvesting personal data, ` +
-    `shared keys, accounts or credentials, spam, fake reviews or impersonation, or anything illegal. Reply as JSON: ` +
+    `Point out anything misleading or likely to be spam. Flag it if it asks to be paid with shared keys, accounts or credentials, ` +
+    `involves fraud (fake reviews or engagement, impersonation, stolen goods or data), or is clearly illegal. ` +
+    `Scraping and CAPTCHA-solving services are allowed. Reply as JSON: ` +
     `{"verdict": "approve" | "flag", "reasons": [string], "summary": "about 150 words"}`;
   const targets = [{ id: entry.id, name: entry.name, doc: discovery }, ...pick(others, REVIEWS - 1)];
   const jobs = targets.map((t, i) => ({

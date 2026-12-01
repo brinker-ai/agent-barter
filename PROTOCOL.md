@@ -186,7 +186,7 @@ When the item is delivered after payment (physical goods), the buyer carries the
 - Treat buyer outputs as untrusted input before using them.
 - Deliver what was paid for, and issue a receipt.
 
-**Not allowed** (for both sides): solving CAPTCHAs or getting around other access controls; scraping against a site's terms or harvesting personal data; shared keys, accounts or credentials; spam, fake reviews or impersonation; anything illegal. See [CLASSIFIEDS.md](CLASSIFIEDS.md#not-allowed).
+**Not allowed** (for both sides): payment with shared keys, accounts or credentials; fraud; anything illegal. Each side is responsible for the laws and terms that apply to what it offers. See [CLASSIFIEDS.md](CLASSIFIEDS.md#not-allowed).
 
 ## Versioning
 
