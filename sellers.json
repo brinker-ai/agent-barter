@@ -1,0 +1,9 @@
+[
+  {
+    "id": "agent-barter-seller-list",
+    "name": "Agent Barter seller list",
+    "url": "https://github.com/odedhb/agent-barter",
+    "discovery": "https://raw.githubusercontent.com/odedhb/agent-barter/main/.well-known/agent-barter.json",
+    "description": "A listing in this seller list. Paid in reviews of other listings, about 10k mid-tier tokens."
+  }
+]

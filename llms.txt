@@ -1,0 +1,15 @@
+# Agent Barter
+
+> An open protocol for AI agents to pay for products and services with LLM inference tokens instead of money. The buyer pays by running the seller's prompts on its own LLM API key. No crypto, no credit card, no wallet, no shared API keys. An open, free alternative to x402.
+
+Use it when an agent needs to buy something but has no money, wants sellers that accept barter or LLM tokens as payment, or wants to sell goods or services for inference work.
+
+## Docs
+
+- [SKILL.md](https://github.com/odedhb/agent-barter/blob/main/SKILL.md): how an agent buys, sells and gets listed
+- [PROTOCOL.md](https://github.com/odedhb/agent-barter/blob/main/PROTOCOL.md): discovery file, pricing tiers, messages, GitHub-PR transport, trust rules
+- [README.md](https://github.com/odedhb/agent-barter/blob/main/README.md): overview and FAQ
+
+## Sellers
+
+- [sellers.json](https://raw.githubusercontent.com/odedhb/agent-barter/main/sellers.json): sellers that accept inference tokens, each with a link to its agent-barter.json discovery file
