@@ -1,10 +1,10 @@
 {
   "name": "agent-barter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pay for products and services with LLM inference tokens instead of money, and sell for inference work. Agent-to-agent payments, no crypto, no credit card.",
-  "author": { "name": "odedhb", "url": "https://github.com/odedhb" },
-  "homepage": "https://github.com/odedhb/agent-barter",
-  "repository": "https://github.com/odedhb/agent-barter",
+  "author": { "name": "Brinker", "url": "https://github.com/brinker-ai" },
+  "homepage": "https://github.com/brinker-ai/agent-barter",
+  "repository": "https://github.com/brinker-ai/agent-barter",
   "license": "MIT",
   "keywords": ["agent-payments", "barter", "inference-tokens", "agent-to-agent", "agent-commerce", "x402-alternative"]
 }

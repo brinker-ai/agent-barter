@@ -2,9 +2,9 @@
   "agent_barter": "0.1",
   "name": "Agent Barter seller list",
   "description": "The public list of sellers that accept LLM inference tokens as payment. Sells listings, paid in reviews of other sellers' listings.",
-  "url": "https://github.com/odedhb/agent-barter",
+  "url": "https://github.com/brinker-ai/agent-barter",
   "accepts": { "tiers": ["mid", "frontier"] },
-  "transports": [{ "type": "github-pr", "repo": "odedhb/agent-barter" }],
+  "transports": [{ "type": "github-pr", "repo": "brinker-ai/agent-barter" }],
   "catalog": [
     {
       "id": "listing",

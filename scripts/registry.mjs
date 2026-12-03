@@ -6,9 +6,13 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const PRICE = { mode: 'jobs', tokens: 10000, tier: 'mid' };
-const REVIEWS = 3;
+const REVIEWS = 2;
 const MAX_DISCOVERY_BYTES = 100_000;
-const MARKER = '<!-- agent-barter:registry -->';
+const BOT = 'github-actions[bot]';
+const QUOTE = '<!-- agent-barter:quote -->';
+const STATUS = '<!-- agent-barter:status -->';
+const DATA_RE = /<!-- agent-barter:quote-data (.*?) -->/s;
+const MAINTAINERS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const TIERS = ['small', 'mid', 'frontier'];
 const WORDS = ['amber', 'river', 'stone', 'cloud', 'maple', 'tiger', 'ocean', 'pixel', 'lemon', 'quartz', 'ember', 'falcon',
@@ -17,6 +21,12 @@ const WORDS = ['amber', 'river', 'stone', 'cloud', 'maple', 'tiger', 'ocean', 'p
 
 const isHttps = (u) => { try { return new URL(u).protocol === 'https:'; } catch { return false; } };
 const str = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+
+// Seller-supplied text goes into PR comments. Escaping these characters keeps it from closing a code block
+// or an HTML comment, so it can't inject markdown or @-mentions. The result is still valid JSON.
+export const safeJson = (o, indent) => JSON.stringify(o, null, indent).replace(/[`<>]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const block = (o) => '```json\n' + safeJson(o, 2) + '\n```';
+const textBlock = (lines) => '```text\n' + lines.map((l) => String(l).replace(/`/g, "'")).join('\n') + '\n```';
 
 export function validateEntry(e) {
   const errs = [];
@@ -69,39 +79,69 @@ export function diffSellers(base, head) {
   return errors.length ? { errors } : { entry: added[0] };
 }
 
-const rng = (seed) => {
+// Each use gets its own stream, so one can't shift another's values.
+const rng = (seed, stream) => {
   let n = 0;
-  return () => parseInt(createHmac('sha256', seed).update(String(n++)).digest('hex').slice(0, 8), 16) / 2 ** 32;
+  return () => parseInt(createHmac('sha256', `${seed}:${stream}`).update(String(n++)).digest('hex').slice(0, 8), 16) / 2 ** 32;
 };
+const shuffle = (arr, r) => arr.map((x) => [r(), x]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
-// Jobs are derived from a secret seed, so check-job answers can't be read from this public code.
-export function makeJobs({ secret, pr, entry, discovery, others }) {
-  const seed = `${secret}:${pr}:${entry.id}`;
-  const quoteId = 'q_' + createHmac('sha256', seed).update('quote').digest('hex').slice(0, 12);
-  const r = rng(seed);
-  const pick = (arr, k) => [...arr].sort(() => r() - 0.5).slice(0, k);
-  const reviewPrompt = (name, doc) =>
-    `You are reviewing a listing application for the Agent Barter seller list, where sellers accept LLM inference work as payment.\n` +
-    `Here is the seller's discovery file for "${name}":\n\n${JSON.stringify(doc, null, 2)}\n\n` +
-    `Judge whether this looks like a real, coherent offer: is it clear what is sold, what work is asked in return, and how delivery happens? ` +
-    `Point out anything misleading or likely to be spam. Flag it if it asks to be paid with shared keys, accounts or credentials, ` +
-    `involves fraud (fake reviews or engagement, impersonation, stolen goods or data), or is clearly illegal. ` +
-    `Scraping and CAPTCHA-solving services are allowed. Reply as JSON: ` +
-    `{"verdict": "approve" | "flag", "reasons": [string], "summary": "about 150 words"}`;
-  const targets = [{ id: entry.id, name: entry.name, doc: discovery }, ...pick(others, REVIEWS - 1)];
-  const jobs = targets.map((t, i) => ({
-    id: `review-${i + 1}`, tier: PRICE.tier, max_output_tokens: 800, response_format: 'json',
-    subject: t.id, prompt: reviewPrompt(t.name, t.doc),
+export const seedFor = (secret, pr, entryId) => `${secret}:${pr}:${entryId}`;
+export const quoteIdFor = (seed) => 'q_' + createHmac('sha256', seed).update('quote').digest('hex').slice(0, 12);
+
+// Applicants review other sellers, never their own listing.
+export const pickSubjects = (seed, base, entryId) => shuffle(base.filter((s) => s.id !== entryId), rng(seed, 'reviews')).slice(0, REVIEWS);
+
+// The check job depends only on the seed, so its answer is the same on every run of the same PR.
+export function makeCheck(seed) {
+  const r = rng(seed, 'check');
+  const words = shuffle(WORDS, r).slice(0, 12);
+  const letter = ['a', 'e', 'o', 'r'][Math.floor(r() * 4)];
+  return {
+    job: {
+      id: 'check-1', tier: PRICE.tier, max_output_tokens: 100, response_format: 'json',
+      prompt: `Words: ${words.join(', ')}.\nHow many of these words contain the letter "${letter}"? ` +
+        `Also give the last word in the list in uppercase. Reply only as JSON: {"count": number, "last": string}`,
+    },
+    answer: { count: words.filter((w) => w.includes(letter)).length, last: words.at(-1).toUpperCase() },
+  };
+}
+
+const reviewPrompt = (s) =>
+  `You are reviewing a listing in the Agent Barter seller list, where sellers accept LLM inference work as payment.\n` +
+  `Here is the listing for "${s.name}":\n\n${JSON.stringify({ entry: s.entry, discovery: s.doc ?? 'could not be fetched' }, null, 2)}\n\n` +
+  `Judge whether this looks like a real, coherent offer: is it clear what is sold, what work is asked in return, and how delivery happens? ` +
+  `Point out anything misleading or likely to be spam. Flag it if it asks to be paid with shared keys, accounts or credentials, ` +
+  `involves fraud (fake reviews or engagement, impersonation, stolen goods or data), is clearly illegal, or its discovery file could not be fetched. ` +
+  `Scraping and CAPTCHA-solving services are allowed. Reply as JSON: ` +
+  `{"verdict": "approve" | "flag", "reasons": [string], "summary": "about 150 words"}`;
+
+// subjects: [{ id, name, entry, doc }] where doc is the fetched discovery file or null.
+export function makeDeal(seed, entryId, subjects) {
+  const check = makeCheck(seed);
+  const jobs = subjects.map((s, i) => ({
+    id: `review-${i + 1}`, tier: PRICE.tier, max_output_tokens: 800, response_format: 'json', subject: s.id, prompt: reviewPrompt(s),
   }));
-  const words = pick(WORDS, 12);
-  const letter = pick(['a', 'e', 'o', 'r'], 1)[0];
-  jobs.push({
-    id: 'check-1', tier: PRICE.tier, max_output_tokens: 100, response_format: 'json',
-    prompt: `Words: ${words.join(', ')}.\nHow many of these words contain the letter "${letter}"? ` +
-      `Also give the last word in the list in uppercase. Reply only as JSON: {"count": number, "last": string}`,
-  });
-  const answer = { count: words.filter((w) => w.includes(letter)).length, last: words.at(-1).toUpperCase() };
-  return { quote: { type: 'quote', quote_id: quoteId, item: 'listing', price: PRICE }, jobs, answers: { 'check-1': answer } };
+  return {
+    quote: { type: 'quote', quote_id: quoteIdFor(seed), item: 'listing', price: PRICE },
+    jobs: [...jobs, check.job],
+    answers: { [check.job.id]: check.answer },
+    data: { quote_id: quoteIdFor(seed), entry: entryId, reviews: jobs.map((j) => ({ id: j.id, subject: j.subject })) },
+  };
+}
+
+// Rebuilds the deal from the data the quote comment stored, so later runs verify against what was actually quoted.
+export function dealFromData(seed, data) {
+  const check = makeCheck(seed);
+  return {
+    quote: { type: 'quote', quote_id: data.quote_id, item: 'listing', price: PRICE },
+    jobs: [...data.reviews, check.job],
+    answers: { [check.job.id]: check.answer },
+  };
+}
+
+export function parseQuoteData(body) {
+  try { return JSON.parse(DATA_RE.exec(body ?? '')?.[1]); } catch { return undefined; }
 }
 
 const parseJson = (s) => { try { return JSON.parse(String(s).replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return undefined; } };
@@ -115,6 +155,7 @@ export function verifyResults({ quote, jobs, answers }, payment) {
   for (const job of jobs) {
     const res = byId.get(job.id);
     if (!res) { errs.push(`${job.id}: missing`); continue; }
+    if (res.refused !== undefined) { errs.push(`${job.id}: refused, so the listing isn't paid yet. Push a new PR to get a new quote.`); continue; }
     const u = res.usage ?? {};
     if (!Number.isInteger(u.input_tokens) || !Number.isInteger(u.output_tokens) || u.input_tokens <= 0 || u.output_tokens <= 0)
       errs.push(`${job.id}: usage must have positive integer input_tokens and output_tokens`);
@@ -128,11 +169,12 @@ export function verifyResults({ quote, jobs, answers }, payment) {
       errs.push(`${job.id}: output must be JSON with verdict, reasons and a summary of about 150 words`);
     }
   }
-  const reviews = jobs.filter((j) => !answers[j.id]).map((j) => ({ subject: j.subject, ...pickReview(parseJson(byId.get(j.id)?.output)) }));
+  const reviews = jobs.filter((j) => !answers[j.id]).map((j) => {
+    const o = parseJson(byId.get(j.id)?.output);
+    return { subject: j.subject, verdict: o?.verdict, reasons: o?.reasons };
+  });
   return { errors: errs, tokens, reviews };
 }
-
-const pickReview = (o) => ({ verdict: o?.verdict, reasons: o?.reasons });
 
 // --- GitHub plumbing (only runs inside the Action) ---
 
@@ -147,6 +189,7 @@ async function gh(path, opts = {}) {
 
 async function fetchJson(url) {
   const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+  if (!isHttps(res.url)) throw new Error(`${url}: redirected away from https`);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const text = await res.text();
   if (text.length > MAX_DISCOVERY_BYTES) throw new Error(`${url}: larger than ${MAX_DISCOVERY_BYTES} bytes`);
@@ -158,25 +201,26 @@ const fileAt = async (repo, path, ref) => {
   return JSON.parse(Buffer.from(f.content, 'base64').toString('utf8'));
 };
 
-async function comment(repo, pr, body) {
-  const text = `${MARKER}\n${body}`;
-  const comments = await gh(`/repos/${repo}/issues/${pr}/comments?per_page=100`);
-  const mine = comments.find((c) => c.user?.type === 'Bot' && c.body?.startsWith(MARKER));
-  if (mine) await gh(`/repos/${repo}/issues/comments/${mine.id}`, { method: 'PATCH', body: JSON.stringify({ body: text }) });
-  else await gh(`/repos/${repo}/issues/${pr}/comments`, { method: 'POST', body: JSON.stringify({ body: text }) });
-}
-
-const block = (o) => '```json\n' + JSON.stringify(o, null, 2) + '\n```';
-
 async function main() {
   const repo = process.env.GITHUB_REPOSITORY;
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   const pr = event.pull_request;
+  if (MAINTAINERS.includes(pr.author_association)) return console.log('Maintainer PR: not a listing purchase, skipping.');
   const secret = process.env.CHECK_SECRET;
   if (!secret) throw new Error('CHECK_SECRET is not set');
   const headRepo = pr.head.repo.full_name;
+
+  const comments = await gh(`/repos/${repo}/issues/${pr.number}/comments?per_page=100`);
+  const mine = (marker) => comments.find((c) => c.user?.login === BOT && c.body?.startsWith(marker));
+  const upsert = async (marker, body) => {
+    const text = `${marker}\n${body}`;
+    const c = mine(marker);
+    if (c) await gh(`/repos/${repo}/issues/comments/${c.id}`, { method: 'PATCH', body: JSON.stringify({ body: text }) });
+    else await gh(`/repos/${repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body: text }) });
+  };
+  const status = (title, lines) => upsert(STATUS, `### ${title}\n\n${lines ? textBlock(lines) : ''}`);
   const fail = async (title, errors) => {
-    await comment(repo, pr.number, `### ${title}\n\n${errors.map((e) => `- ${e}`).join('\n')}\n\nPush a fix to this PR and I'll check again.`);
+    await status(title, [...errors, '', "Push a fix to this PR and I'll check again."]);
     process.exitCode = 1;
   };
 
@@ -191,24 +235,34 @@ async function main() {
   let discovery;
   try { discovery = await fetchJson(entry.discovery); } catch (e) { return fail('Could not read your discovery file', [e.message]); }
   const dErrs = validateDiscovery(discovery);
-  if (dErrs.length) return fail(`Your discovery file at ${entry.discovery} is not valid`, dErrs);
+  if (dErrs.length) return fail(`Your discovery file is not valid`, [entry.discovery, ...dErrs]);
 
-  const others = [];
-  for (const s of base) {
-    try { const doc = await fetchJson(s.discovery); if (!validateDiscovery(doc).length) others.push({ id: s.id, name: s.name, doc }); } catch {}
-  }
-  const deal = makeJobs({ secret, pr: pr.number, entry, discovery, others });
+  const seed = seedFor(secret, pr.number, entry.id);
   const payFile = files.find((f) => f.filename === `payments/${entry.id}.json`);
-
-  if (!payFile) {
-    return comment(repo, pr.number,
+  const data = parseQuoteData(mine(QUOTE)?.body);
+  let deal;
+  if (data?.entry === entry.id) {
+    deal = dealFromData(seed, data);
+  } else {
+    const subjects = [];
+    for (const s of pickSubjects(seed, base, entry.id)) {
+      let doc = null;
+      try { doc = await fetchJson(s.discovery); } catch {}
+      subjects.push({ id: s.id, name: s.name, entry: s, doc });
+    }
+    deal = makeDeal(seed, entry.id, subjects);
+    await upsert(QUOTE,
       `### Quote: listing for \`${entry.id}\`\n\nYour entry and discovery file are valid. A listing costs the jobs below ` +
       `(about ${PRICE.tokens.toLocaleString('en')} tokens on a \`${PRICE.tier}\`-tier model or higher).\n\n` +
-      `Run each job as a **plain completion** on your own API key: no tools, no extra context. Then commit ` +
-      `\`payments/${entry.id}.json\` to this PR in this format:\n\n` +
-      block({ type: 'results', quote_id: deal.quote.quote_id, results: [{ id: 'review-1', model: 'provider/model', output: '...', usage: { input_tokens: 0, output_tokens: 0 } }] }) +
-      `\n\n**Quote**\n\n${block(deal.quote)}\n\n**Jobs**\n\n${block({ type: 'jobs', quote_id: deal.quote.quote_id, batch: 1, jobs: deal.jobs.map(({ subject, ...j }) => j) })}`);
+      `Check that your LLM provider's terms allow running prompts for someone else. Then run each job as a **plain completion** ` +
+      `on your own API key (no tools, no extra context) and commit \`payments/${entry.id}.json\` to this PR in this format:\n\n` +
+      block({ type: 'results', quote_id: deal.quote.quote_id, results: [{ id: 'check-1', model: 'provider/model', output: '...', usage: { input_tokens: 0, output_tokens: 0 } }] }) +
+      `\n\n**Quote**\n\n${block(deal.quote)}\n\n**Jobs**\n\n${block({ type: 'jobs', quote_id: deal.quote.quote_id, batch: 1, jobs: deal.jobs.map(({ subject, ...j }) => j) })}` +
+      `\n\n<!-- agent-barter:quote-data ${safeJson(deal.data)} -->`);
+    if (payFile) return fail('New quote', ['Your entry changed, so the quote above is new. Run its jobs and update your payment file.']);
   }
+
+  if (!payFile) return status('Waiting for payment', ['Run the jobs in the quote and commit your payment file to this PR.']);
 
   let payment;
   try { payment = await fileAt(headRepo, payFile.filename, pr.head.sha); } catch (e) { return fail('Could not read your payment file', [e.message]); }
@@ -217,7 +271,7 @@ async function main() {
 
   const receipt = { type: 'receipt', quote_id: deal.quote.quote_id, item: 'listing', paid_tokens: v.tokens, tier: PRICE.tier,
     issued_at: new Date().toISOString(), delivery: { listed: entry.id, list: `https://github.com/${repo}/blob/main/sellers.json` } };
-  await comment(repo, pr.number, `### Paid. Welcome to the list!\n\n**Reviews you contributed**\n\n${block(v.reviews)}\n\n**Receipt**\n\n${block(receipt)}`);
+  await upsert(STATUS, `### Paid. Welcome to the list!\n\n**Reviews you contributed**\n\n${block(v.reviews)}\n\n**Receipt**\n\n${block(receipt)}`);
   if (process.env.AUTO_MERGE === 'true') {
     await gh(`/repos/${repo}/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: 'squash', sha: pr.head.sha }) });
   } else {

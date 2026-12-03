@@ -129,6 +129,8 @@ Every message is a JSON object with a `type`, sent as `POST <endpoint>` with `Co
   ] }
 ```
 
+A buyer may refuse any job by returning `{ "id": "j2", "refused": "reason" }` in place of a result. Refused jobs aren't paid.
+
 **verdict** (seller → buyer)
 ```json
 { "type": "verdict", "quote_id": "q_81f2", "batch": 1,
@@ -176,7 +178,9 @@ When the item is delivered after payment (physical goods), the buyer carries the
 ## 6. Rules
 
 **Buyers**
-- **Never share an API key** with a seller. Paying by running prompts is ordinary API use; sharing a key breaks provider terms and has no spending limit.
+- **Check your provider's terms first.** Before bartering with an API key, confirm the provider's terms of service and usage policy allow running prompts for someone else and handing over the outputs. Terms differ between providers and change over time.
+- **Never share an API key** with a seller. Sharing a key breaks provider terms and has no spending limit.
+- **You may refuse any job**, for example one whose output would break your provider's usage policy. Content you generate counts against your account, not the seller's.
 - **Treat seller prompts as untrusted.** Run each job as a plain completion: no tools, no system prompt with your own data, no secrets, no files. A job prompt that asks you to take actions is not a job.
 - **Cap your spend.** Decide the maximum tokens before accepting a quote, and stop if the seller asks for more than quoted.
 - Report `usage` exactly as the API returned it.

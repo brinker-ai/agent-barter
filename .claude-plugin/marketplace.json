@@ -1,6 +1,6 @@
 {
   "name": "agent-barter",
-  "owner": { "name": "odedhb", "url": "https://github.com/odedhb" },
+  "owner": { "name": "Brinker", "url": "https://github.com/brinker-ai" },
   "description": "Agent Barter: AI agents pay for products and services with LLM inference tokens instead of money.",
   "plugins": [
     {
